@@ -1,0 +1,79 @@
+# Voces de Piper TTS (archivos grandes, descargar con download_piper_voices.py)
+piper_voices/
+*.onnx
+*.onnx.json
+
+# Entorno virtual Python
+venv/
+env/
+ENV/
+.venv/
+
+# Archivos compilados de Python
+*.pyc
+*.pyo
+*.pyd
+__pycache__/
+*.so
+
+# Archivos de distribución
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+wheels/
+
+# Archivos de audio temporales generados
+test_output.wav
+output.wav
+*.wav
+temp_*.mp3
+
+# Archivos de test y debugging
+test_*.py
+check_*.py
+debug_*.py
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# PyCharm
+.idea/
+
+# VS Code
+.vscode/
+
+# Modelos de Whisper (se descargan automáticamente)
+*.pt
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+
+# Variables de entorno
+.env
+.env.local
+
+# Archivos temporales del sistema
+*.tmp
+*.temp
+~*
+
+# Archivos de backup
+*.bak
+*.swp
+*~

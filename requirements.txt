@@ -1,0 +1,24 @@
+# Reconocimiento de voz (Speech-to-Text)
+openai-whisper>=20231117
+torch
+torchaudio
+
+# Síntesis de voz (Text-to-Speech)
+piper-tts>=1.2.0
+pyttsx3>=2.90
+
+# Detección de wake word
+openwakeword>=0.5.1
+
+# Captura y reproducción de audio
+sounddevice>=0.4.6
+pygame>=2.5.0
+
+# Procesamiento numérico
+numpy>=1.24.0
+
+# Runtime para modelos ONNX (requerido por Piper y OpenWakeWord)
+onnxruntime>=1.16.0
+
+# Utilidades
+requests>=2.31.0
