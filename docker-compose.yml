@@ -1,0 +1,25 @@
+version: '3.8'
+
+services:
+  ollama:
+    build: .
+    container_name: ollama-llama32
+    ports:
+      - "11434:11434"
+    volumes:
+      # Persistir modelos descargados
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    restart: unless-stopped
+    # Descomentar si tienes GPU NVIDIA
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_data:
