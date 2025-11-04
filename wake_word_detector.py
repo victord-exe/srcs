@@ -256,6 +256,22 @@ class OpenWakeWordDetector:
 
         return predictions
 
+    def reset_buffers(self):
+        """
+        Reset all internal audio and prediction buffers.
+
+        This clears:
+        - prediction_buffer: Last 30 prediction scores per model
+        - raw_data_buffer: Up to 10 seconds of raw audio samples
+        - melspectrogram_buffer: Melspectrogram features
+        - feature_buffer: Computed embeddings
+
+        Call this after wake word detection to prevent false positives
+        from cached audio features.
+        """
+        self.model.reset()
+        self.logger.debug("🧹 Internal buffers cleared")
+
     def reset_stats(self):
         """Reset detection statistics."""
         self.stats = {

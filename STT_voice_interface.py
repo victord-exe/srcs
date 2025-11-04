@@ -60,7 +60,7 @@ class LiveWhisper:
         self.command_text_parts = []
         self.last_speech_time = 0
         self.wake_word_time = 0  # Timestamp cuando se detectó wake word
-        self.silence_threshold = 2.0
+        self.silence_threshold = 5.0
         
         # Sonido de confirmación
         pygame.mixer.init()
@@ -94,7 +94,7 @@ class LiveWhisper:
                 scores = self.oww_detector.detect_with_confidence(chunk_int16)
                 max_score = max(scores.values()) if scores else 0.0
 
-                if max_score >= 0.3:
+                if max_score >= 0.7:
                     timestamp = self.get_timestamp()
                     print(f"\n[{timestamp}] 🚨 JARVIS DETECTADO! Score: {max_score:.4f}")
 
@@ -109,6 +109,9 @@ class LiveWhisper:
                     self.wake_word_time = time.time()  # Marcar cuando empezamos a escuchar
                     print(f"[{timestamp}] 👂 Escuchando comando...")
                     self.oww_buffer = []
+                    # Limpiar buffers internos de openWakeWord para evitar detecciones fantasma
+                    if self.oww_detector:
+                        self.oww_detector.reset_buffers()
                     break
                 
                 # Sliding window
@@ -207,12 +210,12 @@ class LiveWhisper:
                 (current_time - self.last_speech_time) >= self.silence_threshold):
                 self.finalize_command()
 
-            # Timeout si no hay comando después de 10 segundos
-            elif (self.listening_for_command and
-                  self.wake_word_time > 0 and
-                  (current_time - self.wake_word_time) >= 10.0):
-                print(f"[{self.get_timestamp()}] ⏱️  Timeout: tiempo de espera agotado")
-                self.finalize_command()
+            # # Timeout si no hay comando después de 10 segundos
+            # elif (self.listening_for_command and
+            #       self.wake_word_time > 0 and
+            #       (current_time - self.wake_word_time) >= 10.0):
+            #     print(f"[{self.get_timestamp()}] ⏱️  Timeout: tiempo de espera agotado")
+            #     self.finalize_command()
 
             time.sleep(0.02)
 
@@ -235,12 +238,16 @@ class LiveWhisper:
                 args=(complete_command,),
                 daemon=True
             ).start()
+            self.q = queue.Queue()
 
             threading.Thread(target=self.play_finish_sound, daemon=True).start()
         else:
             print(f"[{self.get_timestamp()}] 🔇 No se capturó ningún comando")
-        
+
         # Resetear para escuchar nueva wake word
+        # Limpiar buffers internos de openWakeWord para evitar detecciones fantasma
+        if self.oww_detector:
+            self.oww_detector.reset_buffers()
         self.listening_for_command = False
         self.command_buffer = []
         self.command_text_parts = []
