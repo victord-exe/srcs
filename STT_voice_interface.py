@@ -5,6 +5,7 @@ import queue
 import threading
 import time
 from datetime import datetime
+from typing import Callable, Optional, Dict, Any
 import pygame
 import os
 import speak_piper as tts
@@ -19,14 +20,21 @@ except ImportError:
     OPENWAKEWORD_AVAILABLE = False
 
 class LiveWhisper:
-    def __init__(self, whisper_model: str = "base"):
+    def __init__(
+        self,
+        whisper_model: str = "base",
+        event_callback: Optional[Callable[[str, Dict[str, Any]], None]] = None
+    ):
         """
         Sistema simplificado de reconocimiento de voz.
 
         Args:
             whisper_model: Modelo de Whisper a usar (tiny, base, small, medium, large)
+            event_callback: Función callback(stage, data) para enviar eventos (opcional)
         """
         self.whisper_model_name = whisper_model
+        self.event_callback = event_callback
+        self.current_stage = "idle"
         self.model = None
         self.q = queue.Queue()
         self.samplerate = 16000
@@ -98,6 +106,12 @@ class LiveWhisper:
                     timestamp = self.get_timestamp()
                     print(f"\n[{timestamp}] 🚨 JARVIS DETECTADO! Score: {max_score:.4f}")
 
+                    # Emitir evento wake_word
+                    self._emit_event("wake_word", {
+                        "confidence": max_score,
+                        "scores": scores
+                    })
+
                     # Reproducir sonido en thread separado (no bloquea callback)
                     threading.Thread(target=self.play_start_sound, daemon=True).start()
 
@@ -107,11 +121,15 @@ class LiveWhisper:
                     self.command_text_parts = []
                     self.last_speech_time = 0  # No setear hasta que haya speech real
                     self.wake_word_time = time.time()  # Marcar cuando empezamos a escuchar
-                    print(f"[{timestamp}] 👂 Escuchando comando...")
                     self.oww_buffer = []
                     # Limpiar buffers internos de openWakeWord para evitar detecciones fantasma
                     if self.oww_detector:
                         self.oww_detector.reset_buffers()
+
+                    # Emitir evento listening
+                    self._emit_event("listening", {})
+                    print(f"[{timestamp}] 👂 Escuchando comando...")
+
                     break
                 
                 # Sliding window
@@ -146,6 +164,20 @@ class LiveWhisper:
         except Exception as e:
             print(f"⚠️  Error reproduciendo audio: {e}")
 
+    def _emit_event(self, stage: str, data: Optional[Dict[str, Any]] = None):
+        """Emite un evento vía callback si está configurado"""
+        if not self.event_callback:
+            return
+
+        event_data = data or {}
+        event_data["timestamp"] = int(time.time() * 1000)
+        self.current_stage = stage
+
+        try:
+            self.event_callback(stage, event_data)
+        except Exception as e:
+            print(f"❌ Error en callback: {e}")
+
     def speak_and_reset(self, text):
         """Reproduce TTS y resetea el flag is_speaking al terminar"""
         try:
@@ -157,6 +189,27 @@ class LiveWhisper:
         finally:
             # Siempre resetear el flag, incluso si hay error
             self.is_speaking = False
+
+            # Emitir evento complete (solo si hay callback)
+            self._emit_event("complete", {})
+
+    def _reset_to_idle(self):
+        """Resetea el pipeline a estado idle"""
+        # Limpiar buffers internos de openWakeWord
+        if self.oww_detector:
+            self.oww_detector.reset_buffers()
+
+        self.listening_for_command = False
+        self.command_buffer = []
+        self.command_text_parts = []
+        self.last_speech_time = 0
+        self.wake_word_time = 0
+        self.q = queue.Queue()
+
+        # Emitir evento idle
+        self._emit_event("idle", {})
+
+        print(f"[{self.get_timestamp()}] ✅ Listo para nueva wake word")
 
 
     def process_audio_buffer(self):
@@ -193,6 +246,13 @@ class LiveWhisper:
                         if text and len(text) > 2:
                             self.command_text_parts.append(text)
                             print(f"[{self.get_timestamp()}] 👂 Escuchando: {text}")
+
+                            # Emitir evento transcribing (parcial)
+                            self._emit_event("transcribing", {
+                                "text": text,
+                                "is_final": False
+                            })
+
                             self.last_speech_time = current_time
                     except Exception as e:
                         print(f"❌ Error transcribiendo: {e}")
@@ -221,40 +281,46 @@ class LiveWhisper:
 
     def finalize_command(self):
         """Finaliza la captura y transcribe el comando completo"""
-        if self.command_text_parts:
-            complete_command = " ".join(self.command_text_parts).strip()
-            
-            print("=" * 60)
-            print(f"[{self.get_timestamp()}] 🤖 COMANDO COMPLETO:")
-            print(f"📝 {complete_command}")
-            print("=" * 60)
-
-            print(f"[{self.get_timestamp()}] 🔊 Repitiendo comando...")
-            # Activar flag para pausar detección de wake word durante TTS
-            self.is_speaking = True
-            # Ejecutar TTS en thread separado para no bloquear detección
-            threading.Thread(
-                target=self.speak_and_reset,
-                args=(complete_command,),
-                daemon=True
-            ).start()
-            self.q = queue.Queue()
-
-            threading.Thread(target=self.play_finish_sound, daemon=True).start()
-        else:
+        if not self.command_text_parts:
             print(f"[{self.get_timestamp()}] 🔇 No se capturó ningún comando")
+            self._reset_to_idle()
+            return
 
-        # Resetear para escuchar nueva wake word
-        # Limpiar buffers internos de openWakeWord para evitar detecciones fantasma
-        if self.oww_detector:
-            self.oww_detector.reset_buffers()
-        self.listening_for_command = False
-        self.command_buffer = []
-        self.command_text_parts = []
-        self.last_speech_time = 0
-        self.wake_word_time = 0
+        complete_command = " ".join(self.command_text_parts).strip()
 
-        print(f"[{self.get_timestamp()}] ✅ Listo para nueva wake word")
+        print("=" * 60)
+        print(f"[{self.get_timestamp()}] 🤖 COMANDO COMPLETO:")
+        print(f"📝 {complete_command}")
+        print("=" * 60)
+
+        # Emitir transcripción final
+        self._emit_event("transcribing", {
+            "text": complete_command,
+            "is_final": True
+        })
+
+        # Generar respuesta (echo simple para backend, comando directo para standalone)
+        response_text = f"Escuché: {complete_command}" if self.event_callback else complete_command
+
+        # Emitir evento TTS
+        self._emit_event("tts_speaking", {
+            "text": response_text
+        })
+
+        print(f"[{self.get_timestamp()}] 🔊 Repitiendo comando...")
+        # Activar flag para pausar detección de wake word durante TTS
+        self.is_speaking = True
+
+        # Wrapper que habla y resetea al terminar
+        def speak_and_complete():
+            self.speak_and_reset(response_text)
+            self._reset_to_idle()
+
+        # Ejecutar TTS en thread separado para no bloquear detección
+        threading.Thread(target=speak_and_complete, daemon=True).start()
+        self.q = queue.Queue()
+
+        threading.Thread(target=self.play_finish_sound, daemon=True).start()
 
     def start(self):
         """Inicia el sistema de reconocimiento"""
@@ -263,7 +329,10 @@ class LiveWhisper:
         print("⚡ Detección ultra-rápida con openWakeWord (~80ms)")
         print("⏱️  Presiona Ctrl+C para detener")
         print("=" * 60)
-        
+
+        # Emitir evento inicial idle
+        self._emit_event("idle", {})
+
         # Thread para procesar audio
         process_thread = threading.Thread(target=self.process_audio_buffer, daemon=True)
         process_thread.start()

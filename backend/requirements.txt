@@ -1,0 +1,19 @@
+# FastAPI y servidor WebSocket
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+websockets>=12.0
+python-multipart>=0.0.6
+
+# Audio y Speech (ya en requirements.txt raíz, pero incluimos para referencia)
+openai-whisper>=20231117
+torch
+torchaudio
+piper-tts>=1.2.0
+openwakeword>=0.5.1
+sounddevice>=0.4.6
+pygame>=2.5.0
+numpy>=1.24.0
+onnxruntime>=1.16.0
+
+# Utilidades
+python-dotenv>=1.0.0
